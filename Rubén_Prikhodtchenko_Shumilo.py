@@ -8,7 +8,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from tensorflow import keras
 from keras.datasets import cifar10
-from keras.layers import Input, Flatten, Rescaling, Dense, Activation, Conv2D, MaxPooling2D, Dropout, BatchNormalization
+from keras.layers import Input, Flatten, Rescaling, Dense, Activation, Conv2D, MaxPooling2D, Dropout, BatchNormalization, AlphaDropout
 from keras.optimizers import Adam
 from keras.callbacks import EarlyStopping
 
@@ -172,6 +172,8 @@ def defntest_model(x_train, y_train, x_test, y_test, batch_size=128, verbose=Tru
                 model.add(BatchNormalization())
             elif layer[0] == "DO":
                 model.add(Dropout(layer[1]))
+            elif layer[0] == "ADO":
+                model.add(AlphaDropout(layer[1]))
             elif layer[0] in activaciones:
                 model.add(Activation(layer[0]))
             elif layer[0] == "Conv2D":
@@ -304,7 +306,7 @@ def ejercicio2(x_train, y_train, x_test, y_test):
             "kernel_initializer": "glorot_uniform",
             "batch_size": 128,
             "learning_rate": 0.001,
-            "epochs": 100,
+            "epochs": 200,
             "patience": 20,
             "show_fig": False,
             "verbose": 2,
@@ -317,7 +319,7 @@ def ejercicio2(x_train, y_train, x_test, y_test):
             "kernel_initializer": "glorot_uniform",
             "batch_size": 1024,
             "learning_rate": 0.001,
-            "epochs": 100,
+            "epochs": 200,
             "patience": 20,
             "show_fig": False,
             "verbose": 2,
@@ -330,12 +332,25 @@ def ejercicio2(x_train, y_train, x_test, y_test):
             "kernel_initializer": "glorot_uniform",
             "batch_size": 2048,
             "learning_rate": 0.001,
-            "epochs": 100,
+            "epochs": 200,
             "patience": 20,
             "show_fig": False,
             "verbose": 2,
             "label": "BS 2048",
             "fig_file_name": "2x128_Sigm_BS2048.pdf",
+        },
+        {
+            "layers": [("Flaten", ), ("Dense", 128), ("sigmoid", ), ("Dense", 128), ("sigmoid", )],
+            "scaling": [0, 1],
+            "kernel_initializer": "glorot_uniform",
+            "batch_size": 4096,
+            "learning_rate": 0.001,
+            "epochs": 200,
+            "patience": 20,
+            "show_fig": False,
+            "verbose": 2,
+            "label": "BS 4096",
+            "fig_file_name": "2x128_Sigm_BS4096.pdf",
         },
     ]
     train_many_and_plot(x_train, y_train, x_test, y_test, configs, repetitions=3,
@@ -349,7 +364,7 @@ def ejercicio2(x_train, y_train, x_test, y_test):
             "kernel_initializer": "glorot_uniform",
             "batch_size": 256,
             "learning_rate": 0.01,
-            "epochs": 100,
+            "epochs": 200,
             "patience": 20,
             "show_fig": False,
             "verbose": 2,
@@ -362,7 +377,7 @@ def ejercicio2(x_train, y_train, x_test, y_test):
             "kernel_initializer": "glorot_uniform",
             "batch_size": 256,
             "learning_rate": 0.001,
-            "epochs": 100,
+            "epochs": 200,
             "patience": 20,
             "show_fig": False,
             "verbose": 2,
@@ -375,7 +390,7 @@ def ejercicio2(x_train, y_train, x_test, y_test):
             "kernel_initializer": "glorot_uniform",
             "batch_size": 256,
             "learning_rate": 0.0001,
-            "epochs": 100,
+            "epochs": 200,
             "patience": 20,
             "show_fig": False,
             "verbose": 2,
@@ -388,18 +403,19 @@ def ejercicio2(x_train, y_train, x_test, y_test):
                         save_file_name="comp_2x128_Sigm_LR.pdf")
 
 
-def crear_capas(num_capas, activacion, bn=False):
-
+def crear_capas(num_capas, activacion, bn=False, dropout=0.0, tipo_dropout="DO"):
     # Devuelve la lista de capas de un MLP con num_capas capas Dense de 128 neuronas
     # Si bn=True, añade BatchNormalization entre la Dense y la activación,
-    # en todas las capas ocultas excepto la última 
-
+    # en todas las capas ocultas excepto la última.
+    # Si dropout > 0, añade Dropout (o AlphaDropout si tipo_dropout="ADO") tras cada activación
     capas = [("Flaten", )]
     for i in range(num_capas):
         capas.append(("Dense", 128))
         if bn and i < num_capas - 1:
             capas.append(("BN", ))
         capas.append((activacion, ))
+        if dropout > 0:
+            capas.append((tipo_dropout, dropout))
     return capas
 
 
@@ -475,6 +491,38 @@ def ejercicio4(x_train, y_train, x_test, y_test):
                             save_file_name="comp_" + str(num_capas) + "x128_BN.pdf")
 
 
+def ejercicio5(x_train, y_train, x_test, y_test):
+
+    # (activación, usa BN, nombre, escalado, inicializador, tipo de dropout)
+    # SELU usa AlphaDropout porque el Dropout normal rompe su autonormalización
+    modelos = [
+        ("gelu", True, "gelu_BN", [-2, 2], "he_normal", "DO"),
+        ("relu", False, "relu", [-2, 2], "he_normal", "DO"),
+        ("selu", False, "selu", [-2, 2], "lecun_normal", "ADO"),
+    ]
+
+    # Una gráfica de barras por modelo, comparando las tasas de dropout
+    for activacion, bn, nombre, scaling, inicializador, tipo_dropout in modelos:
+        configs = []
+        for tasa in [0.0, 0.2, 0.3, 0.5]:
+            configs.append({
+                "layers": crear_capas(4, activacion, bn, tasa, tipo_dropout),
+                "scaling": scaling,
+                "kernel_initializer": inicializador,
+                "batch_size": 1024,
+                "learning_rate": 0.001,
+                "epochs": 200,
+                "patience": 20,
+                "show_fig": False,
+                "verbose": 2,
+                "label": "DO " + str(tasa),
+                "fig_file_name": "4x128_" + nombre + "_DO" + str(tasa) + ".pdf",
+            })
+        train_many_and_plot(x_train, y_train, x_test, y_test, configs, repetitions=3,
+                            title="4x128 " + nombre + ", variando dropout",
+                            save_file_name="comp_4x128_" + nombre + "_DO.pdf")
+
+
 if __name__ == "__main__":
 
     (x_train, y_train), (x_test, y_test) = load_cifar10()
@@ -482,4 +530,5 @@ if __name__ == "__main__":
     #ejercicio1(x_train, y_train, x_test, y_test)
     #ejercicio2(x_train, y_train, x_test, y_test)
     #ejercicio3(x_train, y_train, x_test, y_test)
-    ejercicio4(x_train, y_train, x_test, y_test)
+    #ejercicio4(x_train, y_train, x_test, y_test)
+    ejercicio5(x_train, y_train, x_test, y_test)
